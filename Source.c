@@ -43,10 +43,74 @@ typedef struct {
     int periods;    /* архивных периодов */
 } Stats;
 
+/* ===== Объявления функций (прототипы) ===== */
+
+/* Время события в минутах от начала суток */
+int toMinutes(const Event *e);
+/* Разбор строки сообщения в запись Event (1 - верно, 0 - ошибка формата) */
+int readEvent(const char *line, Event *e);
+void printEvent(const Event *e);
+
 /* Главная функция */
+
 int main(void)
 {
+    Event e;
+    int i;
+    const char *tests[3] = { "10:05 1 70 55", "25:10 1 2 3", "abc" };
+
     setlocale(LC_ALL, ".UTF8");
-    printf("Архив событий кэш-сервера, вариант 29\n");
+
+    for (i = 0; i < 3; i++)
+    {
+        if (readEvent(tests[i], &e))
+        {
+            printf("Верно: ");
+            printEvent(&e);
+            printf("\n");
+        }
+        else
+        {
+            printf("Ошибка формата: %s\n", tests[i]);
+        }
+    }
     return 0;
+}
+
+
+/* ===== Определения функций ===== */
+
+/* Время события в минутах от начала суток */
+int toMinutes(const Event *e)
+{
+    return e->h * 60 + e->m;
+}
+
+/* Разбирает строку и заполняет событие. Возвращает 1, если строка верна, иначе 0 */
+int readEvent(const char *line, Event *e)
+{
+    int h, m, node, hits, misses, n;
+    char extra;
+
+    /* шестой элемент %c нужен, чтобы заметить лишние символы в конце строки */
+    n = sscanf(line, "%d:%d %d %d %d %c", &h, &m, &node, &hits, &misses, &extra);
+    if (n != 5)
+        return 0;
+    if (h < 0 || h > 23 || m < 0 || m > 59)
+        return 0;
+    if (node < 1 || hits < 0 || misses < 0)
+        return 0;
+
+    e->h = h;
+    e->m = m;
+    e->node = node;
+    e->hits = hits;
+    e->misses = misses;
+    return 1;
+}
+
+void printEvent(const Event *e)
+{
+    printf("%02d:%02d узел %d, hits %d, misses %d",
+           e->h, e->m, e->node, e->hits, e->misses);
 }
