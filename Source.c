@@ -51,31 +51,39 @@ int toMinutes(const Event *e);
 int readEvent(const char *line, Event *e);
 void printEvent(const Event *e);
 
-/* Главная функция */
+/* Разница между самой поздней и самой ранней записью буфера, мин */
+int timeSpan(const Event buf[], int count);
+
+/* Добавление записи в буфер (1 - добавлено, 0 - буфер полон) */
+int addEvent(Event buf[], int *count, int maxCount, Event e);
+
+/* Буфер заполнен не менее чем на percent процентов? (1 - да, 0 - нет) */
+int isFilled(int count, int maxCount, int percent);
+
+/* Проверка регламента: 0 - рано, 1 - время, 2 - заполнение, 3 - оба условия */
+int shouldArchive(const Event buf[], int count);
 
 int main(void)
 {
+    Event buf[MAX_EVENTS];
     Event e;
-    int i;
-    const char *tests[3] = { "10:05 1 70 55", "25:10 1 2 3", "abc" };
+    int count = 0, i, reason;
+    const char *tests[3] = { "10:05 1 70 55", "10:30 2 80 40", "11:10 3 60 20" };
 
     setlocale(LC_ALL, ".UTF8");
 
     for (i = 0; i < 3; i++)
     {
-        if (readEvent(tests[i], &e))
-        {
-            printf("Верно: ");
-            printEvent(&e);
-            printf("\n");
-        }
-        else
-        {
-            printf("Ошибка формата: %s\n", tests[i]);
-        }
+        readEvent(tests[i], &e);
+        addEvent(buf, &count, MAX_EVENTS, e);
+        reason = shouldArchive(buf, count);
+        printf("Записей: %d, Δt = %d мин, регламент: %d\n", count, timeSpan(buf, count), reason);
     }
     return 0;
 }
+
+/* Главная функция */
+
 
 
 /* ===== Определения функций ===== */
@@ -113,4 +121,55 @@ void printEvent(const Event *e)
 {
     printf("%02d:%02d узел %d, hits %d, misses %d",
            e->h, e->m, e->node, e->hits, e->misses);
+}
+
+
+/* Разница между самой поздней и самой ранней записью буфера, мин */
+int timeSpan(const Event buf[], int count)
+{
+    int i, t, min, max;
+
+    if (count <= 0)
+        return 0;
+    min = toMinutes(&buf[0]);
+    max = min;
+    for (i = 1; i < count; i++)
+    {
+        t = toMinutes(&buf[i]);
+        if (t < min)
+            min = t;
+        if (t > max)
+            max = t;
+    }
+    return max - min;
+}
+
+/* Добавляет событие в буфер. Возвращает 1, если добавлено, и 0, если буфер полон */
+int addEvent(Event buf[], int *count, int maxCount, Event e)
+{
+    if (*count >= maxCount)
+        return 0;
+    buf[*count] = e;
+    (*count)++;
+    return 1;
+}
+
+/* Буфер заполнен не менее чем на percent процентов? */
+int isFilled(int count, int maxCount, int percent)
+{
+    return count * 100 >= maxCount * percent;
+}
+
+/* Проверка регламента.
+   Возвращает 0 - архивировать рано, 1 - сработало время,
+   2 - сработало заполнение, 3 - сработали оба условия */
+int shouldArchive(const Event buf[], int count)
+{
+    int byTime, byFill;
+
+    if (count <= 0)
+        return 0;
+    byTime = timeSpan(buf, count) >= ARCHIVE_MINUTES;
+    byFill = isFilled(count, MAX_EVENTS, FILL_PERCENT);
+    return byTime + 2 * byFill;
 }
